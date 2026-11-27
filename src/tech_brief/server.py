@@ -15,7 +15,9 @@ import lxml.html
 import trafilatura
 from mcp.server.mcpserver import MCPServer
 
+from tech_brief.gather.news import get_tech_news as _get_tech_news
 from tech_brief.gather.news import list_categories as _list_categories
+from tech_brief.http import default_fetcher
 
 HN_API = "https://hacker-news.firebaseio.com/v0"
 ALGOLIA_API = "https://hn.algolia.com/api/v1"
@@ -212,6 +214,31 @@ def list_categories() -> dict[str, dict[str, int]]:
     relevant feeds are fetched.
     """
     return _list_categories()
+
+
+@mcp.tool()
+async def get_tech_news(
+    category: str | None = None,
+    subcategory: str | None = None,
+    hours: int = 240,
+    limit: int = 40,
+) -> dict[str, Any]:
+    """Recent posts from vetted STEM/tech feeds in one category or subcategory.
+
+    A category or subcategory is required (see `list_categories`); only those feeds are
+    fetched. Returns `items` (newest first), `errors` naming any feed that failed, and
+    `truncated` with `skipped_subcategories` when a category was too large for one call.
+    `hours` drops older items (undated items are kept, marked `date_precision: unknown`).
+    """
+    return dict(
+        await _get_tech_news(
+            default_fetcher(),
+            category=category,
+            subcategory=subcategory,
+            hours=hours,
+            limit=limit,
+        )
+    )
 
 
 def main() -> None:
