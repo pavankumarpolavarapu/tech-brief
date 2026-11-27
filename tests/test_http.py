@@ -126,3 +126,24 @@ async def test_concurrency_never_exceeds_limit(make_fetcher):
 
 def test_default_fetcher_is_a_singleton():
     assert default_fetcher() is default_fetcher()
+
+
+async def test_larger_max_bytes_override_allows_big_bodies(make_fetcher):
+    big = httpx.Response(200, content=b"x" * 3_000_000)
+    fetcher = make_fetcher({URL: big})
+    with pytest.raises(FetchError, match="too large"):
+        await fetcher.fetch(URL)
+    fetched = await fetcher.fetch(URL, max_bytes=4_000_000)
+    assert len(fetched.body) == 3_000_000
+
+
+async def test_cache_evicts_oldest_entries_beyond_the_limit(make_fetcher):
+    routes = {f"https://example.com/{i}": httpx.Response(200, content=b"x") for i in range(3)}
+    fetcher = make_fetcher(routes, max_cache_entries=2)
+    for url in routes:
+        await fetcher.get_bytes(url)
+    assert len(fetcher.requests) == 3
+    await fetcher.get_bytes("https://example.com/2")  # newest: still cached
+    assert len(fetcher.requests) == 3
+    await fetcher.get_bytes("https://example.com/0")  # oldest: evicted, refetched
+    assert len(fetcher.requests) == 4

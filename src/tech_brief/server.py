@@ -11,8 +11,6 @@ from datetime import datetime, timezone
 from typing import Any, Literal
 
 import httpx
-import lxml.html
-import trafilatura
 from mcp.server.mcpserver import MCPServer
 
 from tech_brief.gather.github import get_github_releases as _get_github_releases
@@ -22,11 +20,13 @@ from tech_brief.gather.models_hf import get_trending_models as _get_trending_mod
 from tech_brief.gather.news import get_tech_news as _get_tech_news
 from tech_brief.gather.news import list_categories as _list_categories
 from tech_brief.gather.papers import get_papers as _get_papers
+from tech_brief.gather.watchlist import fetch_page as _fetch_page
+from tech_brief.gather.watchlist import list_watchlist as _list_watchlist
 from tech_brief.http import default_fetcher
+from tech_brief.readable import fetch_readable
 
 HN_API = "https://hacker-news.firebaseio.com/v0"
 ALGOLIA_API = "https://hn.algolia.com/api/v1"
-USER_AGENT = "Mozilla/5.0 (compatible; tech-brief/0.1)"
 HN_ITEM = "https://news.ycombinator.com/item?id="
 
 mcp = MCPServer("tech-brief")
@@ -86,52 +86,6 @@ async def get_headlines(limit: int = 20) -> list[dict[str, Any]]:
     ]
 
 
-def _xpath(node: Any, query: str) -> list[Any]:
-    """lxml's xpath() has a very broad return type; these queries always return elements."""
-    result: list[Any] = node.xpath(query)
-    return result
-
-
-def _extract_text(page: str) -> str | None:
-    """Readable text from HTML: trafilatura first, plain <article>/<main> text as fallback."""
-    text: str | None = trafilatura.extract(page, include_comments=False, include_tables=True)
-    if text:
-        return text
-    try:
-        doc = lxml.html.fromstring(page)
-    except Exception:
-        return None
-    for bad in _xpath(doc, "//script|//style|//nav|//header|//footer|//aside|//form|//noscript"):
-        bad.drop_tree()
-    root = next((r[0] for q in ("//article", "//main", "//body") if (r := _xpath(doc, q))), None)
-    if root is None:
-        return None
-    blocks = _xpath(root, ".//p|.//h1|.//h2|.//h3|.//h4|.//li|.//pre|.//blockquote")
-    parts = (re.sub(r"\s+", " ", el.text_content()).strip() for el in blocks)
-    return "\n\n".join(p for p in parts if p) or None
-
-
-async def _fetch_content(client: httpx.AsyncClient, url: str, max_chars: int) -> dict[str, Any]:
-    """Download an external page and extract its readable text. Never raises."""
-    if not url.startswith(("http://", "https://")):
-        return {"content_error": "unsupported URL scheme"}
-    try:
-        resp = await client.get(
-            url, follow_redirects=True, headers={"User-Agent": USER_AGENT}, timeout=20
-        )
-        resp.raise_for_status()
-        ctype = resp.headers.get("content-type", "")
-        if "html" not in ctype and "xml" not in ctype:
-            return {"content_error": f"not an HTML page ({ctype or 'unknown type'})"}
-        text = await asyncio.to_thread(_extract_text, resp.text)
-    except Exception as e:  # network errors, 403s, parse errors: report, don't fail the tool
-        return {"content_error": f"{type(e).__name__}: {e}"}
-    if not text:
-        return {"content_error": "could not extract readable text (page may need JavaScript)"}
-    truncated = len(text) > max_chars
-    return {"content": text[:max_chars], "content_truncated": truncated}
-
-
 @mcp.tool()
 async def get_article(
     id: str,
@@ -157,7 +111,7 @@ async def get_article(
         comments_task = asyncio.gather(*(_item(client, k) for k in kids[: max_comments * 2]))
         if include_content and it.get("url"):
             content, comments = await asyncio.gather(
-                _fetch_content(client, it["url"], max_content_chars), comments_task
+                fetch_readable(default_fetcher(), it["url"], max_content_chars), comments_task
             )
         else:
             content, comments = {}, await comments_task
@@ -291,6 +245,24 @@ async def get_model_releases(hours: int = 336) -> dict[str, Any]:
 async def get_trending_models(limit: int = 10) -> dict[str, Any]:
     """Hugging Face trending models. A popularity signal, not an official release."""
     return dict(await _get_trending_models(default_fetcher(), limit=limit))
+
+
+@mcp.tool()
+def list_watchlist(kind: str | None = None) -> list[dict[str, str]]:
+    """Official pages with no stable feed (model release pages, product changelogs, newsrooms).
+
+    `kind` is model_pages, product_pages or industry. Read one with `fetch_page`.
+    """
+    return _list_watchlist(kind)
+
+
+@mcp.tool()
+async def fetch_page(url: str, max_chars: int = 8000) -> dict[str, Any]:
+    """Readable text of a page from `list_watchlist`. Other hosts are refused.
+
+    `content_error` explains failures (blocked, not HTML, needs JavaScript).
+    """
+    return await _fetch_page(default_fetcher(), url=url, max_chars=max_chars)
 
 
 def main() -> None:

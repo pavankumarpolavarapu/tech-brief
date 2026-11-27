@@ -26,6 +26,14 @@ class Fetched:
     content_type: str
     final_url: str
 
+    def text(self) -> str:
+        """Decode with the declared charset (utf-8 if absent or unknown), replacing errors."""
+        match = _CHARSET.search(self.content_type)
+        try:
+            return self.body.decode(match.group(1) if match else "utf-8", errors="replace")
+        except LookupError:
+            return self.body.decode("utf-8", errors="replace")
+
 
 @dataclass
 class _Entry:
@@ -49,11 +57,13 @@ class Fetcher:
         concurrency: int = 8,
         timeout: float = 10.0,
         clock: Callable[[], float] = time.monotonic,
+        max_cache_entries: int = 256,
     ) -> None:
         self._client = client or httpx.AsyncClient(follow_redirects=True)
         self._ttl = ttl
         self._timeout = timeout
         self._clock = clock
+        self._max_cache_entries = max_cache_entries
         self._semaphore = asyncio.Semaphore(concurrency)
         self._cache: dict[_CacheKey, _Entry] = {}
 
@@ -63,6 +73,7 @@ class Fetcher:
         *,
         params: Mapping[str, str | int] | None = None,
         headers: Mapping[str, str] | None = None,
+        max_bytes: int = MAX_BODY_BYTES,
     ) -> Fetched:
         key: _CacheKey = (url, tuple(sorted((k, str(v)) for k, v in (params or {}).items())))
         entry = self._cache.get(key)
@@ -86,14 +97,14 @@ class Fetcher:
                     if response.status_code >= 400:
                         raise FetchError(f"{response.status_code}: {response.reason_phrase}")
                     declared = response.headers.get("content-length", "")
-                    if declared.isdigit() and int(declared) > MAX_BODY_BYTES:
+                    if declared.isdigit() and int(declared) > max_bytes:
                         raise FetchError(f"too large: {declared} bytes")
                     chunks: list[bytes] = []
                     size = 0
                     async for chunk in response.aiter_bytes():
                         size += len(chunk)
-                        if size > MAX_BODY_BYTES:
-                            raise FetchError(f"too large: more than {MAX_BODY_BYTES} bytes")
+                        if size > max_bytes:
+                            raise FetchError(f"too large: more than {max_bytes} bytes")
                         chunks.append(chunk)
                     fetched = Fetched(
                         body=b"".join(chunks),
@@ -106,6 +117,8 @@ class Fetcher:
                         response.headers.get("etag"),
                         response.headers.get("last-modified"),
                     )
+                    while len(self._cache) > self._max_cache_entries:
+                        del self._cache[next(iter(self._cache))]  # oldest first
                     return fetched
             except (httpx.HTTPError, httpx.InvalidURL) as exc:
                 raise FetchError(f"{type(exc).__name__}: {exc}") from exc
@@ -126,12 +139,7 @@ class Fetcher:
         params: Mapping[str, str | int] | None = None,
         headers: Mapping[str, str] | None = None,
     ) -> str:
-        fetched = await self.fetch(url, params=params, headers=headers)
-        match = _CHARSET.search(fetched.content_type)
-        try:
-            return fetched.body.decode(match.group(1) if match else "utf-8", errors="replace")
-        except LookupError:
-            return fetched.body.decode("utf-8", errors="replace")
+        return (await self.fetch(url, params=params, headers=headers)).text()
 
     async def get_json(
         self,

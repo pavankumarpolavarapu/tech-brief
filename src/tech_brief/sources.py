@@ -411,3 +411,243 @@ MODEL_CHANGELOGS: tuple[Changelog, ...] = (
         ("qwen", "wan"),
     ),
 )
+
+
+@dataclass(frozen=True)
+class WatchEntry:
+    kind: Literal["model_pages", "product_pages", "industry"]
+    name: str
+    url: str
+    country: str
+    category: str = ""
+
+
+# Official pages with no stable feed. Listed for the model to read via fetch_page; nothing
+# here is fetched automatically.
+WATCHLIST: tuple[WatchEntry, ...] = (
+    WatchEntry(
+        "model_pages",
+        "OpenAI Model Release Notes",
+        "https://help.openai.com/en/articles/9624314-model-release-notes",
+        "US",
+        "",
+    ),
+    WatchEntry("model_pages", "Anthropic News", "https://www.anthropic.com/news", "US", ""),
+    WatchEntry(
+        "model_pages",
+        "Gemini API Release Notes",
+        "https://ai.google.dev/gemini-api/docs/changelog",
+        "US",
+        "",
+    ),
+    WatchEntry("model_pages", "xAI News", "https://x.ai/news", "US", ""),
+    WatchEntry(
+        "model_pages",
+        "Microsoft Foundry Models",
+        "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-from-partners",
+        "US",
+        "",
+    ),
+    WatchEntry("model_pages", "NVIDIA Models", "https://build.nvidia.com/models", "US", ""),
+    WatchEntry("model_pages", "Qwen Blog", "https://qwen.ai/blog", "CN", ""),
+    WatchEntry(
+        "model_pages", "DeepSeek API Updates", "https://api-docs.deepseek.com/updates/", "CN", ""
+    ),
+    WatchEntry(
+        "model_pages",
+        "Z.ai New Releases",
+        "https://docs.bigmodel.cn/cn/update/new-releases",
+        "CN",
+        "",
+    ),
+    WatchEntry(
+        "model_pages",
+        "Kimi What's New",
+        "https://www.kimi.com/code/docs/kimi-code/whats-new.html",
+        "CN",
+        "",
+    ),
+    WatchEntry(
+        "model_pages",
+        "MiniMax Model Releases",
+        "https://platform.minimaxi.com/docs/release-notes/models",
+        "CN",
+        "",
+    ),
+    WatchEntry("model_pages", "MiniMax Research", "https://www.minimaxi.com/news", "CN", ""),
+    WatchEntry("model_pages", "Tencent Hunyuan", "https://hunyuan.tencent.com/", "CN", ""),
+    WatchEntry(
+        "model_pages", "ByteDance Seed Blog", "https://seed.bytedance.com/en/blog", "CN", ""
+    ),
+    WatchEntry("model_pages", "StepFun", "https://www.stepfun.com/", "CN", ""),
+    WatchEntry("model_pages", "Baidu ERNIE", "https://wenxin.baidu.com/", "CN", ""),
+    WatchEntry(
+        "model_pages",
+        "Huawei Pangu",
+        "https://www.huaweicloud.com/intl/en-us/product/pangu.html",
+        "CN",
+        "",
+    ),
+    WatchEntry("model_pages", "iFLYTEK Spark", "https://xinghuo.xfyun.cn/", "CN", ""),
+    WatchEntry("model_pages", "SenseTime News", "https://www.sensetime.com/cn/news", "CN", ""),
+    WatchEntry(
+        "product_pages",
+        "Claude Code Changelog",
+        "https://code.claude.com/docs/en/changelog",
+        "US",
+        "AI coding",
+    ),
+    WatchEntry(
+        "product_pages", "Cursor Changelog", "https://cursor.com/changelog", "US", "AI coding"
+    ),
+    WatchEntry(
+        "product_pages",
+        "Grok Release Notes",
+        "https://docs.x.ai/developers/release-notes",
+        "US",
+        "model/product",
+    ),
+    WatchEntry(
+        "product_pages",
+        "Perplexity Changelog",
+        "https://docs.perplexity.ai/docs/resources/changelog",
+        "US",
+        "search/model",
+    ),
+    WatchEntry(
+        "product_pages",
+        "GitHub Copilot Changelog",
+        "https://github.blog/changelog/label/copilot/",
+        "US",
+        "AI coding",
+    ),
+    WatchEntry("product_pages", "Cognition Blog", "https://cognition.com/blog", "US", "agent"),
+    WatchEntry(
+        "product_pages", "Replit Updates", "https://docs.replit.com/updates", "US", "AI coding"
+    ),
+    WatchEntry("product_pages", "Amazon Nova", "https://aws.amazon.com/nova/", "US", "model"),
+    WatchEntry("product_pages", "Runway News", "https://runway.com/news", "US", "video model"),
+    WatchEntry(
+        "product_pages",
+        "Stability AI News",
+        "https://stability.ai/news-updates",
+        "US",
+        "image model",
+    ),
+    WatchEntry(
+        "product_pages", "Black Forest Labs Blog", "https://bfl.ai/blog", "US", "image model"
+    ),
+    WatchEntry(
+        "product_pages",
+        "Midjourney Updates",
+        "https://updates.midjourney.com/",
+        "US",
+        "image model",
+    ),
+    WatchEntry("product_pages", "Luma News", "https://lumalabs.ai/news", "US", "video model"),
+    WatchEntry("product_pages", "Pika", "https://pika.art/", "US", "video model"),
+    WatchEntry(
+        "product_pages",
+        "Adobe Firefly",
+        "https://helpx.adobe.com/firefly/whats-new.html",
+        "US",
+        "creative model",
+    ),
+    WatchEntry(
+        "product_pages", "Together AI Blog", "https://www.together.ai/blog", "US", "model platform"
+    ),
+    WatchEntry("product_pages", "Manus Blog", "https://manus.im/blog", "CN", "agent"),
+    WatchEntry("product_pages", "Kling AI", "https://kling.ai/", "CN", "video model"),
+    WatchEntry("product_pages", "Vidu", "https://www.vidu.com/", "CN", "video model"),
+    WatchEntry(
+        "product_pages",
+        "Baidu MeDo",
+        "https://intl.cloud.baidu.com/en/doc/MIAODA/index.html",
+        "CN",
+        "AI app builder",
+    ),
+    WatchEntry("product_pages", "Meituan LongCat", "https://longcat.chat/", "CN", "model"),
+    WatchEntry("product_pages", "IBM Granite", "https://www.ibm.com/granite", "US", "model"),
+    WatchEntry(
+        "product_pages",
+        "Salesforce AI Research",
+        "https://www.salesforce.com/ai-research/",
+        "US",
+        "model research",
+    ),
+    WatchEntry(
+        "product_pages",
+        "Snowflake Cortex",
+        "https://www.snowflake.com/en/product/features/cortex/",
+        "US",
+        "model/platform",
+    ),
+    WatchEntry(
+        "product_pages", "Liquid AI Models", "https://www.liquid.ai/news/models", "US", "model"
+    ),
+    WatchEntry("product_pages", "Nous Research", "https://nousresearch.com/", "US", "open model"),
+    WatchEntry(
+        "product_pages",
+        "Cerebras Blog",
+        "https://www.cerebras.ai/blog",
+        "US",
+        "model/infrastructure",
+    ),
+    WatchEntry(
+        "product_pages",
+        "Prime Intellect Blog",
+        "https://www.primeintellect.ai/blog",
+        "US",
+        "open model",
+    ),
+    WatchEntry(
+        "product_pages",
+        "ElevenLabs Changelog",
+        "https://elevenlabs.io/docs/changelog",
+        "US",
+        "audio model",
+    ),
+    WatchEntry(
+        "product_pages", "Ideogram Updates", "https://ideogram.ai/features/", "US", "image model"
+    ),
+    WatchEntry("product_pages", "Suno Blog", "https://suno.com/blog", "US", "music model"),
+    WatchEntry(
+        "product_pages",
+        "Inception",
+        "https://www.inceptionlabs.ai/",
+        "US",
+        "diffusion language model",
+    ),
+    WatchEntry(
+        "product_pages",
+        "OpenRouter Changelog",
+        "https://openrouter.ai/changelog",
+        "US",
+        "model platform",
+    ),
+    WatchEntry("product_pages", "OpenBMB", "https://www.openbmb.cn/", "CN", "open model"),
+    WatchEntry("product_pages", "BAAI", "https://www.baai.ac.cn/zh-cn/", "CN", "model research"),
+    WatchEntry("product_pages", "Ant Ling", "https://inclusion.ai/", "CN", "model"),
+    WatchEntry("product_pages", "Wan", "https://wan.video/", "CN", "video model"),
+    WatchEntry("product_pages", "Skywork", "https://skywork.ai/", "CN", "model"),
+    WatchEntry(
+        "industry", "AMD Newsroom", "https://www.amd.com/en/newsroom.html", "US", "infrastructure"
+    ),
+    WatchEntry("industry", "TSMC News", "https://pr.tsmc.com/english/news", "TW", "infrastructure"),
+    WatchEntry("industry", "AWS What's New", "https://aws.amazon.com/new/", "US", "infrastructure"),
+    WatchEntry(
+        "industry",
+        "Azure Updates",
+        "https://azure.microsoft.com/en-us/updates/",
+        "US",
+        "infrastructure",
+    ),
+    WatchEntry("industry", "机器之心", "https://www.jiqizhixin.com/", "CN", "applications"),
+    WatchEntry("industry", "36Kr", "https://36kr.com/", "CN", "capital"),
+    WatchEntry("industry", "IT桔子", "https://www.itjuzi.com/", "CN", "capital"),
+    WatchEntry("industry", "SEC EDGAR", "https://www.sec.gov/search-filings", "US", "capital"),
+    WatchEntry("industry", "HKEXnews", "https://www1.hkexnews.hk/", "CN", "capital"),
+    WatchEntry(
+        "industry", "Dealroom Signals", "https://dealroom.co/api/live-signals", "GLOBAL", "capital"
+    ),
+)
