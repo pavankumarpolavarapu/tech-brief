@@ -318,3 +318,12 @@ def feeds_for(category: str | None, subcategory: str | None) -> list[Feed]:
         and (subcategory is None or f.subcategory == subcategory)
     ]
     return sorted(selected, key=order)  # stable: registry order within a subcategory
+
+
+# Stable releases of the AI tooling the briefing follows. Any owner/repo is also accepted.
+GITHUB_RELEASE_REPOS: tuple[str, ...] = (
+    "openai/codex",
+    "anthropics/claude-code",
+    "google-gemini/gemini-cli",
+    "huggingface/transformers",
+)

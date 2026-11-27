@@ -8,13 +8,15 @@ import asyncio
 import html
 import re
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 import lxml.html
 import trafilatura
 from mcp.server.mcpserver import MCPServer
 
+from tech_brief.gather.github import get_github_releases as _get_github_releases
+from tech_brief.gather.github import get_trending_repos as _get_trending_repos
 from tech_brief.gather.news import get_tech_news as _get_tech_news
 from tech_brief.gather.news import list_categories as _list_categories
 from tech_brief.http import default_fetcher
@@ -239,6 +241,25 @@ async def get_tech_news(
             limit=limit,
         )
     )
+
+
+@mcp.tool()
+async def get_github_releases(repos: list[str] | None = None, hours: int = 240) -> dict[str, Any]:
+    """Latest stable release of each GitHub repo (first-party signal, `official: true`).
+
+    Defaults to the AI tooling repos the briefing follows (Codex, Claude Code, Gemini CLI,
+    Transformers); pass `repos` as `owner/repo` strings for others. Drafts and prereleases
+    are excluded. Set `GITHUB_TOKEN` in the server environment to avoid API rate limits.
+    """
+    return dict(await _get_github_releases(default_fetcher(), repos=repos, hours=hours))
+
+
+@mcp.tool()
+async def get_trending_repos(
+    since: Literal["daily", "weekly", "monthly"] = "daily", language: str | None = None
+) -> dict[str, Any]:
+    """GitHub trending repositories. A popularity signal, not a release or an endorsement."""
+    return dict(await _get_trending_repos(default_fetcher(), since=since, language=language))
 
 
 def main() -> None:
