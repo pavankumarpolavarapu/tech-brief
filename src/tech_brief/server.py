@@ -15,6 +15,8 @@ import lxml.html
 import trafilatura
 from mcp.server.mcpserver import MCPServer
 
+from tech_brief.gather.news import list_categories as _list_categories
+
 HN_API = "https://hacker-news.firebaseio.com/v0"
 ALGOLIA_API = "https://hn.algolia.com/api/v1"
 USER_AGENT = "Mozilla/5.0 (compatible; tech-brief/0.1)"
@@ -200,6 +202,16 @@ async def search_stories(
         )
         for h in resp.json()["hits"]
     ]
+
+
+@mcp.tool()
+def list_categories() -> dict[str, dict[str, int]]:
+    """List feed categories and subcategories with feed counts (no network calls).
+
+    Call this first, then pass a `category` or `subcategory` to the news tools so only the
+    relevant feeds are fetched.
+    """
+    return _list_categories()
 
 
 def main() -> None:

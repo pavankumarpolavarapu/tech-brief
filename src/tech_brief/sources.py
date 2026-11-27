@@ -1,0 +1,320 @@
+"""Vetted source registry. Data only.
+
+A feed is accepted only if its editorial scope is STEM, it is free to read, and a live fetch
+returns current items. Generic news and consumer-gadget outlets are excluded on purpose.
+"""
+
+from dataclasses import dataclass
+from typing import Literal
+
+Authority = Literal["official", "media", "community"]
+
+
+@dataclass(frozen=True)
+class Feed:
+    name: str
+    url: str
+    category: str
+    subcategory: str
+    official: bool = False
+    authority: Authority = "media"
+    discovery_only: bool = False
+
+
+TAXONOMY: dict[str, tuple[str, ...]] = {
+    "tech-news": ("general", "funding"),
+    "software": ("dev-news", "platforms-tools", "community"),
+    "cloud-infra": ("cloud-providers", "data-platforms", "observability", "hardware-infra"),
+    "ai-ml": ("labs", "research-blogs", "ai-news"),
+    "security": ("news", "research"),
+    "company-engineering": ("consumer-platforms", "enterprise-fintech"),
+    "science": ("physics-space", "general-science", "math-cs"),
+}
+
+
+def _feeds(
+    category: str,
+    subcategory: str,
+    rows: list[tuple[str, str]],
+    *,
+    official: bool = False,
+    authority: Authority = "media",
+    discovery_only: bool = False,
+) -> list[Feed]:
+    return [
+        Feed(
+            name,
+            url,
+            category,
+            subcategory,
+            official=official,
+            authority="official" if official else authority,
+            discovery_only=discovery_only,
+        )
+        for name, url in rows
+    ]
+
+
+FEEDS: tuple[Feed, ...] = (
+    # tech-news
+    *_feeds(
+        "tech-news",
+        "general",
+        [
+            ("Ars Technica Tech", "https://feeds.arstechnica.com/arstechnica/technology-lab"),
+            ("TechCrunch", "https://techcrunch.com/feed/"),
+            ("Slashdot", "https://rss.slashdot.org/Slashdot/slashdotMain"),
+            ("The Next Web", "https://thenextweb.com/feed/"),
+            ("VentureBeat", "https://feeds.feedburner.com/venturebeat/SZYF"),
+            ("IEEE Spectrum", "https://spectrum.ieee.org/feeds/feed.rss"),
+        ],
+    ),
+    *_feeds(
+        "tech-news",
+        "funding",
+        [
+            ("Crunchbase News", "https://news.crunchbase.com/feed/"),
+            ("TechCrunch Venture", "https://techcrunch.com/category/venture/feed/"),
+        ],
+        discovery_only=True,
+    ),
+    # software
+    *_feeds(
+        "software",
+        "dev-news",
+        [
+            ("InfoQ", "https://feed.infoq.com/"),
+            ("The Register", "https://www.theregister.com/headlines.atom"),
+            ("The New Stack", "https://thenewstack.io/feed/"),
+            ("Stack Overflow Blog", "https://stackoverflow.blog/feed/"),
+            ("Martin Fowler", "https://martinfowler.com/feed.atom"),
+        ],
+    ),
+    *_feeds(
+        "software",
+        "platforms-tools",
+        [
+            ("GitHub Blog", "https://github.blog/feed/"),
+            ("GitLab", "https://about.gitlab.com/atom.xml"),
+            ("JetBrains", "https://blog.jetbrains.com/feed/"),
+            ("Docker", "https://www.docker.com/feed/"),
+            ("Chromium", "https://blog.chromium.org/feeds/posts/default"),
+            ("Apple WebKit", "https://webkit.org/feed/"),
+            ("Microsoft .NET", "https://devblogs.microsoft.com/dotnet/feed/"),
+            ("Microsoft TypeScript", "https://devblogs.microsoft.com/typescript/feed/"),
+            ("Microsoft Visual Studio", "https://devblogs.microsoft.com/visualstudio/feed/"),
+            ("Google Developers", "https://feeds.feedburner.com/GDBcode"),
+        ],
+        official=True,
+    ),
+    *_feeds(
+        "software",
+        "community",
+        [("Lobsters", "https://lobste.rs/rss")],
+        authority="community",
+    ),
+    # cloud-infra
+    *_feeds(
+        "cloud-infra",
+        "cloud-providers",
+        [
+            ("AWS News Blog", "https://aws.amazon.com/blogs/aws/feed/"),
+            ("Azure Blog", "https://azure.microsoft.com/en-us/blog/feed/"),
+            ("Google Cloud", "https://cloudblog.withgoogle.com/rss/"),
+            ("Cloudflare", "https://blog.cloudflare.com/rss/"),
+            ("DigitalOcean", "https://www.digitalocean.com/rss/blog.atom"),
+            ("Fastly", "https://www.fastly.com/blog_rss.xml"),
+            ("Vercel", "https://vercel.com/atom"),
+            ("Supabase", "https://supabase.com/rss.xml"),
+            ("Red Hat", "https://www.redhat.com/en/rss/blog"),
+            ("HashiCorp", "https://www.hashicorp.com/blog/feed.xml"),
+        ],
+        official=True,
+    ),
+    *_feeds(
+        "cloud-infra",
+        "data-platforms",
+        [
+            ("Databricks", "https://www.databricks.com/feed"),
+            ("Snowflake", "https://www.snowflake.com/feed/"),
+            ("MongoDB", "https://www.mongodb.com/blog/rss"),
+            ("Elastic", "https://www.elastic.co/blog/feed"),
+            ("Redis", "https://redis.io/feed/"),
+            ("Confluent", "https://www.confluent.io/rss.xml"),
+        ],
+        official=True,
+    ),
+    *_feeds(
+        "cloud-infra",
+        "observability",
+        [
+            ("Datadog", "https://www.datadoghq.com/blog/engineering/index.xml"),
+            ("Grafana Labs", "https://grafana.com/blog/index.xml"),
+            ("Sentry", "https://blog.sentry.io/feed.xml"),
+        ],
+        official=True,
+    ),
+    *_feeds(
+        "cloud-infra",
+        "hardware-infra",
+        [
+            ("NVIDIA Technical Blog", "https://developer.nvidia.com/blog/feed"),
+            ("NVIDIA Blog", "https://blogs.nvidia.com/feed/"),
+            ("AMD ROCm Blog", "https://rocm.blogs.amd.com/blog/atom.xml"),
+            (
+                "Google Cloud AI",
+                "https://cloudblog.withgoogle.com/products/ai-machine-learning/rss/",
+            ),
+            (
+                "AWS Machine Learning Blog",
+                "https://aws.amazon.com/blogs/machine-learning/feed/",
+            ),
+        ],
+        official=True,
+    ),
+    *_feeds(
+        "cloud-infra",
+        "hardware-infra",
+        [("Data Center Dynamics", "https://www.datacenterdynamics.com/en/rss/")],
+        discovery_only=True,
+    ),
+    # ai-ml
+    *_feeds(
+        "ai-ml",
+        "labs",
+        [
+            ("OpenAI", "https://openai.com/news/rss.xml"),
+            ("Google DeepMind", "https://deepmind.google/blog/rss.xml"),
+            ("Hugging Face", "https://huggingface.co/blog/feed.xml"),
+            ("Mistral AI", "https://mistral.ai/news/rss"),
+        ],
+        official=True,
+    ),
+    *_feeds(
+        "ai-ml",
+        "research-blogs",
+        [
+            ("Google Research", "https://research.google/blog/rss/"),
+            ("Microsoft Research", "https://www.microsoft.com/en-us/research/feed/"),
+            ("IBM Research", "https://research.ibm.com/rss"),
+            ("Apple Machine Learning Research", "https://machinelearning.apple.com/rss.xml"),
+            ("Amazon Science", "https://www.amazon.science/index.rss"),
+        ],
+        official=True,
+    ),
+    *_feeds(
+        "ai-ml",
+        "ai-news",
+        [
+            ("TechCrunch AI", "https://techcrunch.com/category/artificial-intelligence/feed/"),
+            ("Last Week in AI", "https://lastweekin.ai/feed"),
+        ],
+    ),
+    # security
+    *_feeds(
+        "security",
+        "news",
+        [
+            ("BleepingComputer", "https://www.bleepingcomputer.com/feed/"),
+            ("The Hacker News", "https://feeds.feedburner.com/TheHackersNews"),
+            ("Krebs on Security", "https://krebsonsecurity.com/feed/"),
+            ("Security Affairs", "https://securityaffairs.com/feed"),
+            ("The Register Security", "https://www.theregister.com/security/headlines.atom"),
+            ("ZDNet Security", "https://www.zdnet.com/topic/security/rss.xml"),
+        ],
+    ),
+    *_feeds(
+        "security",
+        "research",
+        [("Schneier on Security", "https://www.schneier.com/blog/atom.xml")],
+    ),
+    *_feeds(
+        "security",
+        "research",
+        [
+            (
+                "Google Online Security Blog",
+                "https://googleonlinesecurity.blogspot.com/atom.xml",
+            ),
+            ("Cisco Talos", "https://blog.talosintelligence.com/rss/"),
+            ("Palo Alto Unit 42", "https://unit42.paloaltonetworks.com/feed/"),
+            ("CrowdStrike", "https://www.crowdstrike.com/en-us/blog/feed/"),
+        ],
+        official=True,
+    ),
+    # company-engineering
+    *_feeds(
+        "company-engineering",
+        "consumer-platforms",
+        [
+            ("Netflix", "https://netflixtechblog.com/feed"),
+            ("Spotify", "https://engineering.atspotify.com/feed/"),
+            ("Airbnb", "https://medium.com/feed/airbnb-engineering"),
+            ("Pinterest", "https://medium.com/feed/pinterest-engineering"),
+            ("Lyft", "https://eng.lyft.com/feed"),
+            ("Instacart", "https://tech.instacart.com/feed"),
+            ("Dropbox", "https://dropbox.tech/feed"),
+            ("Etsy", "https://codeascraft.com/feed/atom/"),
+            ("Discord", "https://discord.com/blog/rss.xml"),
+            ("Figma", "https://www.figma.com/blog/feed/atom.xml"),
+            ("Canva", "https://www.canva.dev/blog/engineering/feed.xml"),
+        ],
+        official=True,
+    ),
+    *_feeds(
+        "company-engineering",
+        "enterprise-fintech",
+        [
+            ("Shopify", "https://shopify.engineering/blog.atom"),
+            ("Stripe", "https://stripe.dev/blog/feed"),
+            ("Salesforce", "https://engineering.salesforce.com/feed/"),
+            ("Palantir", "https://blog.palantir.com/feed"),
+            ("Meta Engineering", "https://engineering.fb.com/feed/"),
+            ("Okta", "https://developer.okta.com/feed.xml"),
+            ("Twilio", "https://www.twilio.com/blog/feed"),
+        ],
+        official=True,
+    ),
+    # science
+    *_feeds(
+        "science",
+        "physics-space",
+        [
+            ("NASA", "https://www.nasa.gov/feed/"),
+            ("NASA JPL", "https://www.jpl.nasa.gov/feeds/news"),
+        ],
+        official=True,
+    ),
+    *_feeds(
+        "science",
+        "general-science",
+        [
+            ("Phys.org", "https://phys.org/rss-feed/"),
+            ("ScienceDaily", "https://www.sciencedaily.com/rss/all.xml"),
+            ("Science News", "https://www.sciencenews.org/feed"),
+            ("Nature", "https://www.nature.com/nature.rss"),
+            ("Ars Technica Science", "https://feeds.arstechnica.com/arstechnica/science"),
+        ],
+    ),
+    *_feeds(
+        "science",
+        "math-cs",
+        [("Quanta Magazine", "https://www.quantamagazine.org/feed/")],
+    ),
+)
+
+
+def feeds_for(category: str | None, subcategory: str | None) -> list[Feed]:
+    """Feeds matching the filter, ordered by the taxonomy's category and subcategory order."""
+    cat_order = list(TAXONOMY)
+
+    def order(feed: Feed) -> tuple[int, int]:
+        return cat_order.index(feed.category), TAXONOMY[feed.category].index(feed.subcategory)
+
+    selected = [
+        f
+        for f in FEEDS
+        if (category is None or f.category == category)
+        and (subcategory is None or f.subcategory == subcategory)
+    ]
+    return sorted(selected, key=order)  # stable: registry order within a subcategory
