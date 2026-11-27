@@ -1,0 +1,6 @@
+[
+  {"id": "acme/tiny-llm", "createdAt": "2026-11-24T10:00:00.000Z", "likes": 321,
+   "pipeline_tag": "text-generation", "trendingScore": 87},
+  {"id": "lab/vision-net", "createdAt": "2026-10-01T08:30:00.000Z", "likes": 12,
+   "trendingScore": 40}
+]

@@ -17,8 +17,10 @@ from mcp.server.mcpserver import MCPServer
 
 from tech_brief.gather.github import get_github_releases as _get_github_releases
 from tech_brief.gather.github import get_trending_repos as _get_trending_repos
+from tech_brief.gather.models_hf import get_trending_models as _get_trending_models
 from tech_brief.gather.news import get_tech_news as _get_tech_news
 from tech_brief.gather.news import list_categories as _list_categories
+from tech_brief.gather.papers import get_papers as _get_papers
 from tech_brief.http import default_fetcher
 
 HN_API = "https://hacker-news.firebaseio.com/v0"
@@ -260,6 +262,24 @@ async def get_trending_repos(
 ) -> dict[str, Any]:
     """GitHub trending repositories. A popularity signal, not a release or an endorsement."""
     return dict(await _get_trending_repos(default_fetcher(), since=since, language=language))
+
+
+@mcp.tool()
+async def get_papers(
+    groups: list[str] | None = None, query: str | None = None, limit: int = 10
+) -> dict[str, Any]:
+    """Newest arXiv papers. `groups` picks from ai (default), math, physics, stats.
+
+    `limit` applies per group. `query` is a raw arXiv search_query (for example
+    `cat:cs.CR`) and overrides `groups`.
+    """
+    return dict(await _get_papers(default_fetcher(), groups=groups, query=query, limit=limit))
+
+
+@mcp.tool()
+async def get_trending_models(limit: int = 10) -> dict[str, Any]:
+    """Hugging Face trending models. A popularity signal, not an official release."""
+    return dict(await _get_trending_models(default_fetcher(), limit=limit))
 
 
 def main() -> None:
