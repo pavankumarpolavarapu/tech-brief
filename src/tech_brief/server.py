@@ -5,13 +5,16 @@
 """
 
 import asyncio
+import functools
 import html
 import re
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
-from typing import Any, Literal
+from typing import Any, Literal, ParamSpec, TypeVar
 
 import httpx
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 
 from tech_brief.gather.github import get_github_releases as _get_github_releases
 from tech_brief.gather.github import get_trending_repos as _get_trending_repos
@@ -30,6 +33,26 @@ ALGOLIA_API = "https://hn.algolia.com/api/v1"
 HN_ITEM = "https://news.ycombinator.com/item?id="
 
 mcp = MCPServer("tech-brief")
+
+_P = ParamSpec("_P")
+_R = TypeVar("_R")
+
+
+def _user_errors(fn: Callable[_P, Awaitable[_R]]) -> Callable[_P, Awaitable[_R]]:
+    """Report bad arguments as deliberate tool errors.
+
+    The framework hides the text of a plain ValueError ("unexpected exception"), so a client
+    would never see the valid category names our validation builds. ToolError passes through.
+    """
+
+    @functools.wraps(fn)
+    async def wrapper(*args: _P.args, **kwargs: _P.kwargs) -> _R:
+        try:
+            return await fn(*args, **kwargs)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
+
+    return wrapper
 
 
 def _text(raw: str | None) -> str:
@@ -64,6 +87,7 @@ async def _item(client: httpx.AsyncClient, id: int | str) -> dict[str, Any] | No
 
 
 @mcp.tool()
+@_user_errors
 async def get_headlines(limit: int = 20) -> list[dict[str, Any]]:
     """Get the current Hacker News front page, in rank order. `limit` is capped at 50."""
     limit = max(1, min(limit, 50))
@@ -87,6 +111,7 @@ async def get_headlines(limit: int = 20) -> list[dict[str, Any]]:
 
 
 @mcp.tool()
+@_user_errors
 async def get_article(
     id: str,
     max_comments: int = 10,
@@ -135,6 +160,7 @@ async def get_article(
 
 
 @mcp.tool()
+@_user_errors
 async def search_stories(
     query: str, limit: int = 20, sort_by_date: bool = False
 ) -> list[dict[str, Any]]:
@@ -176,6 +202,7 @@ def list_categories() -> dict[str, dict[str, int]]:
 
 
 @mcp.tool()
+@_user_errors
 async def get_tech_news(
     category: str | None = None,
     subcategory: str | None = None,
@@ -201,6 +228,7 @@ async def get_tech_news(
 
 
 @mcp.tool()
+@_user_errors
 async def get_github_releases(repos: list[str] | None = None, hours: int = 240) -> dict[str, Any]:
     """Latest stable release of each GitHub repo (first-party signal, `official: true`).
 
@@ -212,6 +240,7 @@ async def get_github_releases(repos: list[str] | None = None, hours: int = 240) 
 
 
 @mcp.tool()
+@_user_errors
 async def get_trending_repos(
     since: Literal["daily", "weekly", "monthly"] = "daily", language: str | None = None
 ) -> dict[str, Any]:
@@ -220,6 +249,7 @@ async def get_trending_repos(
 
 
 @mcp.tool()
+@_user_errors
 async def get_papers(
     groups: list[str] | None = None, query: str | None = None, limit: int = 10
 ) -> dict[str, Any]:
@@ -232,6 +262,7 @@ async def get_papers(
 
 
 @mcp.tool()
+@_user_errors
 async def get_model_releases(hours: int = 336) -> dict[str, Any]:
     """First-party model releases: lab feeds, new Hugging Face org model cards, vendor pages.
 
@@ -242,6 +273,7 @@ async def get_model_releases(hours: int = 336) -> dict[str, Any]:
 
 
 @mcp.tool()
+@_user_errors
 async def get_trending_models(limit: int = 10) -> dict[str, Any]:
     """Hugging Face trending models. A popularity signal, not an official release."""
     return dict(await _get_trending_models(default_fetcher(), limit=limit))
@@ -253,10 +285,14 @@ def list_watchlist(kind: str | None = None) -> list[dict[str, str]]:
 
     `kind` is model_pages, product_pages or industry. Read one with `fetch_page`.
     """
-    return _list_watchlist(kind)
+    try:
+        return _list_watchlist(kind)
+    except ValueError as exc:
+        raise ToolError(str(exc)) from exc
 
 
 @mcp.tool()
+@_user_errors
 async def fetch_page(url: str, max_chars: int = 8000) -> dict[str, Any]:
     """Readable text of a page from `list_watchlist`. Other hosts are refused.
 
