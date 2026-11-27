@@ -1,5 +1,6 @@
 from collections import Counter
 
+from tech_brief import sources
 from tech_brief.gather.news import list_categories
 from tech_brief.sources import FEEDS, TAXONOMY, feeds_for
 
@@ -81,3 +82,9 @@ def test_list_categories_counts_match_feeds():
     assert list(listing) == list(TAXONOMY)
     assert sum(n for subs in listing.values() for n in subs.values()) == len(FEEDS)
     assert listing["tech-news"]["funding"] == 2
+
+
+def test_registry_has_42_orgs_and_the_anthropic_sitemap():
+    assert len(sources.MODEL_ORGS) == 42
+    assert ("OpenAI", "openai") in sources.MODEL_ORGS
+    assert any(s.name == "Anthropic" and "/news/" in s.include for s in sources.SITEMAPS)

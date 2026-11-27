@@ -327,3 +327,67 @@ GITHUB_RELEASE_REPOS: tuple[str, ...] = (
     "google-gemini/gemini-cli",
     "huggingface/transformers",
 )
+
+
+# First-party Hugging Face organisations whose newly created model cards count as releases.
+MODEL_ORGS: tuple[tuple[str, str], ...] = (
+    ("OpenAI", "openai"),
+    ("Google", "google"),
+    ("Meta Llama", "meta-llama"),
+    ("Microsoft", "microsoft"),
+    ("NVIDIA", "nvidia"),
+    ("Ai2", "allenai"),
+    ("Qwen", "Qwen"),
+    ("DeepSeek", "deepseek-ai"),
+    ("Z.ai / GLM", "zai-org"),
+    ("Kimi", "moonshotai"),
+    ("MiniMax", "MiniMaxAI"),
+    ("Tencent Hunyuan", "Tencent-Hunyuan"),
+    ("ByteDance Seed", "ByteDance-Seed"),
+    ("StepFun", "stepfun-ai"),
+    ("Baichuan", "baichuan-inc"),
+    ("01.AI", "01-ai"),
+    ("Xiaomi MiMo", "XiaomiMiMo"),
+    ("InternLM", "internlm"),
+    ("Mistral AI", "mistralai"),
+    ("Cohere Labs", "CohereLabs"),
+    ("xAI", "xai-org"),
+    ("Perplexity", "perplexity-ai"),
+    ("Black Forest Labs", "black-forest-labs"),
+    ("Stability AI", "stabilityai"),
+    ("Amazon", "amazon"),
+    ("Meituan LongCat", "meituan-longcat"),
+    ("Kuaishou Kolors", "Kwai-Kolors"),
+    ("IBM Granite", "ibm-granite"),
+    ("Salesforce", "Salesforce"),
+    ("Snowflake", "Snowflake"),
+    ("Liquid AI", "LiquidAI"),
+    ("Nous Research", "NousResearch"),
+    ("Cerebras", "cerebras"),
+    ("Prime Intellect", "PrimeIntellect"),
+    ("OpenBMB / MiniCPM", "openbmb"),
+    ("OpenGVLab / InternVL", "OpenGVLab"),
+    ("BAAI", "BAAI"),
+    ("Ant Ling", "inclusionAI"),
+    ("Wan", "Wan-AI"),
+    ("Skywork", "Skywork"),
+    ("Inception", "inceptionai"),
+    ("Together AI", "togethercomputer"),
+)
+
+
+@dataclass(frozen=True)
+class Sitemap:
+    name: str
+    url: str
+    include: tuple[str, ...]
+
+
+# Companies without a stable feed: recent URLs under these paths count as updates.
+SITEMAPS: tuple[Sitemap, ...] = (
+    Sitemap(
+        "Anthropic",
+        "https://www.anthropic.com/sitemap.xml",
+        ("/news/", "/research/", "/engineering/"),
+    ),
+)

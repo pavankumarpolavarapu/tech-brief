@@ -17,6 +17,7 @@ from mcp.server.mcpserver import MCPServer
 
 from tech_brief.gather.github import get_github_releases as _get_github_releases
 from tech_brief.gather.github import get_trending_repos as _get_trending_repos
+from tech_brief.gather.models_hf import get_model_releases as _get_model_releases
 from tech_brief.gather.models_hf import get_trending_models as _get_trending_models
 from tech_brief.gather.news import get_tech_news as _get_tech_news
 from tech_brief.gather.news import list_categories as _list_categories
@@ -274,6 +275,16 @@ async def get_papers(
     `cat:cs.CR`) and overrides `groups`.
     """
     return dict(await _get_papers(default_fetcher(), groups=groups, query=query, limit=limit))
+
+
+@mcp.tool()
+async def get_model_releases(hours: int = 336) -> dict[str, Any]:
+    """First-party model releases: lab feeds, new Hugging Face org model cards, vendor pages.
+
+    Every item is `official: true`. `release_kind`/`model_id` appear only where the source
+    states them. Popularity lists (trending) are a separate tool and never mixed in.
+    """
+    return dict(await _get_model_releases(default_fetcher(), hours=hours))
 
 
 @mcp.tool()
