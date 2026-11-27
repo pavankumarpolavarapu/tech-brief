@@ -32,6 +32,7 @@ def isolated_sources(monkeypatch):
     monkeypatch.setattr(sources, "FEEDS", ())
     monkeypatch.setattr(sources, "MODEL_ORGS", ())
     monkeypatch.setattr(sources, "SITEMAPS", ())
+    monkeypatch.setattr(sources, "MODEL_CHANGELOGS", ())
 
 
 async def test_hf_org_models_become_official_open_weights_items(monkeypatch, make_fetcher):

@@ -173,7 +173,7 @@ async def get_model_releases(
         *(_from_sitemap(fetcher, s, hours, moment) for s in sources.SITEMAPS),
     ]
     outcomes = await asyncio.gather(*jobs)
-    changelog_items, changelog_errors = await fetch_changelog_releases(fetcher, hours)
+    changelog_items, changelog_errors = await fetch_changelog_releases(fetcher, hours, now=moment)
 
     items: list[Item] = list(changelog_items)
     errors: list[SourceError] = list(changelog_errors)

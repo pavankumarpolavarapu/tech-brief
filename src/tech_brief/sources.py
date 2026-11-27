@@ -391,3 +391,23 @@ SITEMAPS: tuple[Sitemap, ...] = (
         ("/news/", "/research/", "/engineering/"),
     ),
 )
+
+
+@dataclass(frozen=True)
+class Changelog:
+    name: str
+    url: str
+    parser: Literal["mistral", "qwen"]
+    include_prefixes: tuple[str, ...] = ()
+
+
+# Vendor model changelog pages: first-party and dated, so preferred over media coverage.
+MODEL_CHANGELOGS: tuple[Changelog, ...] = (
+    Changelog("Mistral AI", "https://docs.mistral.ai/resources/changelogs", "mistral"),
+    Changelog(
+        "QwenCloud",
+        "https://docs.qwencloud.com/changelog/models",
+        "qwen",
+        ("qwen", "wan"),
+    ),
+)
