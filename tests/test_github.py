@@ -136,3 +136,28 @@ async def test_trending_markup_change_returns_named_error_not_exception(make_fet
 async def test_trending_invalid_since_raises(make_fetcher):
     with pytest.raises(ValueError, match="since"):
         await get_trending_repos(make_fetcher({}), since="yearly")  # type: ignore[arg-type]
+
+
+async def test_absurd_hours_is_a_value_error_not_an_overflow(make_fetcher):
+    with pytest.raises(ValueError, match="at most"):
+        await get_github_releases(make_fetcher({}), repos=["o/r"], hours=10**8, now=NOW)
+
+
+async def test_non_string_json_fields_become_a_named_error_or_item_never_an_exception(
+    make_fetcher, monkeypatch
+):
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    odd = {
+        "tag_name": 5,
+        "name": ["x"],
+        "draft": False,
+        "prerelease": False,
+        "published_at": 123,
+        "html_url": "https://github.com/a/b/releases/tag/5",
+        "body": 99,
+    }
+    fetcher = make_fetcher(
+        {API.format("a/b"): httpx.Response(200, json=odd), API.format("o/r"): release_response()}
+    )
+    result = await get_github_releases(fetcher, repos=["a/b", "o/r"], now=NOW)
+    assert any(i["extra"]["repo"] == "o/r" for i in result["items"])

@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
 
+import pytest
+
 from tech_brief.models import (
     RAW_SUMMARY_MAX,
     make_item,
@@ -90,3 +92,33 @@ def test_within_hours_keeps_undated_and_boundary_day():
     assert not within_hours(_item("https://a.com/d2", "2026-11-24"), 24, NOW)
     assert within_hours(_item("https://a.com/t1", "2026-11-26T00:00:00Z"), 24, NOW)
     assert not within_hours(_item("https://a.com/t2", "2026-11-25T11:59:00Z"), 24, NOW)
+
+
+def test_make_result_keeps_items_on_one_page_with_different_titles_when_urls_have_anchors():
+    a = make_item(
+        title="qwen4-max", url="https://d.test/log#nov-20", source="s", published="2026-11-20"
+    )
+    b = make_item(
+        title="qwen-audio", url="https://d.test/log#nov-20", source="s", published="2026-11-20"
+    )
+    c = make_item(
+        title="qwen4-max", url="https://d.test/log#nov-20", source="s", published="2026-11-20"
+    )
+    result = make_result([a, b, c], [])
+    assert sorted(i["title"] for i in result["items"]) == ["qwen-audio", "qwen4-max"]
+
+
+def test_parse_datetime_non_string_is_unknown():
+    assert parse_datetime(123) == (None, "unknown")  # type: ignore[arg-type]
+    assert parse_datetime(["x"]) == (None, "unknown")  # type: ignore[arg-type]
+
+
+def test_require_hours_bounds():
+    from tech_brief.models import MAX_HOURS, require_hours
+
+    require_hours(1)
+    require_hours(MAX_HOURS)
+    with pytest.raises(ValueError, match="positive"):
+        require_hours(0)
+    with pytest.raises(ValueError, match="at most"):
+        require_hours(MAX_HOURS + 1)

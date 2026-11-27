@@ -123,6 +123,8 @@ async def _one(
         return [], SourceError(source=source, error=str(exc))
     except Exception as exc:  # an unparseable page must never fail the tool
         return [], SourceError(source=source, error=f"{type(exc).__name__}: {exc}")
+    if not items:  # every card is parsed before the hours filter, so none means a redesign
+        return [], SourceError(source=source, error="markup not recognised: no entries found")
     recent = [i for i in make_result(items, [])["items"] if within_hours(i, hours, now)]
     return recent[:ITEMS_PER_SOURCE], None
 

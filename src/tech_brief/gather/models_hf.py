@@ -17,6 +17,7 @@ from tech_brief.models import (
     SourceError,
     make_item,
     make_result,
+    require_hours,
     within_hours,
 )
 
@@ -97,18 +98,21 @@ async def _from_org(
         return [], SourceError(source=source, error=str(exc))
     if not isinstance(payload, list):
         return [], SourceError(source=source, error="unexpected response shape")
-    items = [
-        make_item(
-            title=str(model["id"]),
-            url=f"https://huggingface.co/{model['id']}",
-            source=source,
-            published=model.get("createdAt"),
-            official=True,
-            extra={"release_kind": "open-weights", "model_id": str(model["id"]), "org": name},
-        )
-        for model in payload
-        if isinstance(model, dict) and model.get("id")
-    ]
+    try:
+        items = [
+            make_item(
+                title=model["id"],
+                url=f"https://huggingface.co/{model['id']}",
+                source=source,
+                published=model.get("createdAt"),
+                official=True,
+                extra={"release_kind": "open-weights", "model_id": model["id"], "org": name},
+            )
+            for model in payload
+            if isinstance(model, dict) and isinstance(model.get("id"), str) and model["id"]
+        ]
+    except Exception as exc:  # odd field types upstream must not fail the whole tool
+        return [], SourceError(source=source, error=f"{type(exc).__name__}: {exc}")
     return _recent(items, hours, now, MODELS_PER_ORG), None
 
 
@@ -124,7 +128,7 @@ async def _from_sitemap(
         body = await fetcher.get_bytes(sitemap.url)
         parser = etree.XMLParser(resolve_entities=False, no_network=True, recover=True)
         root = etree.fromstring(body, parser)
-        if root is None:
+        if root is None or _local(root.tag) != "urlset":
             raise ValueError("not a sitemap")
     except FetchError as exc:
         return [], SourceError(source=source, error=str(exc))
@@ -152,6 +156,10 @@ async def _from_sitemap(
                 extra={"title_from_slug": True},
             )
         )
+    if not items:  # nothing under the include paths at all: the site layout changed
+        return [], SourceError(
+            source=source, error=f"no URLs under {list(sitemap.include)} in the sitemap"
+        )
     return _recent(items, hours, now, SITEMAP_ITEMS), None
 
 
@@ -163,8 +171,7 @@ async def get_model_releases(
     `release_kind` and `model_id` are only set where the source states them (HF org model
     cards, changelog parsers); nothing is inferred from titles.
     """
-    if hours <= 0:
-        raise ValueError(f"hours must be a positive integer, got {hours}")
+    require_hours(hours)
     moment = now or datetime.now(timezone.utc)
 
     jobs = [

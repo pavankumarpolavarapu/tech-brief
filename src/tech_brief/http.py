@@ -7,6 +7,7 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urljoin
 
 import httpx
 
@@ -25,6 +26,7 @@ class Fetched:
     body: bytes
     content_type: str
     final_url: str
+    redirect_to: str | None = None  # set only when fetched with follow_redirects=False
 
     def text(self) -> str:
         """Decode with the declared charset (utf-8 if absent or unknown), replacing errors."""
@@ -74,6 +76,7 @@ class Fetcher:
         params: Mapping[str, str | int] | None = None,
         headers: Mapping[str, str] | None = None,
         max_bytes: int = MAX_BODY_BYTES,
+        follow_redirects: bool = True,
     ) -> Fetched:
         key: _CacheKey = (url, tuple(sorted((k, str(v)) for k, v in (params or {}).items())))
         entry = self._cache.get(key)
@@ -89,8 +92,21 @@ class Fetcher:
         async with self._semaphore:
             try:
                 async with self._client.stream(
-                    "GET", url, params=params, headers=request_headers, timeout=self._timeout
+                    "GET",
+                    url,
+                    params=params,
+                    headers=request_headers,
+                    timeout=self._timeout,
+                    follow_redirects=follow_redirects,
                 ) as response:
+                    location = response.headers.get("location")
+                    if not follow_redirects and 300 <= response.status_code < 400 and location:
+                        return Fetched(
+                            b"",
+                            response.headers.get("content-type", ""),
+                            str(response.url),
+                            redirect_to=urljoin(str(response.url), location),
+                        )
                     if response.status_code == 304 and entry:
                         entry.stored_at = self._clock()
                         return entry.fetched

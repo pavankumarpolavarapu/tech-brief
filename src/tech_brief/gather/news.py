@@ -7,7 +7,14 @@ from datetime import datetime, timezone
 from tech_brief import sources
 from tech_brief.feeds import parse_feed
 from tech_brief.http import Fetcher, FetchError
-from tech_brief.models import Item, Result, SourceError, make_result, within_hours
+from tech_brief.models import (
+    Item,
+    Result,
+    SourceError,
+    make_result,
+    require_hours,
+    within_hours,
+)
 from tech_brief.sources import Feed
 
 MAX_FEEDS_PER_CALL = 15
@@ -30,7 +37,8 @@ def list_categories() -> dict[str, dict[str, int]]:
 def _validate(
     category: str | None, subcategory: str | None, hours: int, limit: int, per_feed: int
 ) -> None:
-    for name, value in (("hours", hours), ("limit", limit), ("per_feed", per_feed)):
+    require_hours(hours)
+    for name, value in (("limit", limit), ("per_feed", per_feed)):
         if value <= 0:
             raise ValueError(f"{name} must be a positive integer, got {value}")
     categories = list(sources.TAXONOMY)
@@ -123,8 +131,12 @@ async def get_tech_news(
         items.extend([i for i in newest_first if within_hours(i, hours, moment)][:per_feed])
 
     merged = make_result(items, errors)
+    # `limit` caps dated items; undated ones sort last and would otherwise be cut without
+    # a trace. Each feed already contributes at most `per_feed` of them.
+    dated = [i for i in merged["items"] if i["published_at"]]
+    undated = [i for i in merged["items"] if not i["published_at"]]
     return NewsResult(
-        items=merged["items"][:limit],
+        items=dated[:limit] + undated,
         errors=merged["errors"],
         fetched_at=merged["fetched_at"],
         truncated=bool(skipped),

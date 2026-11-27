@@ -651,3 +651,17 @@ WATCHLIST: tuple[WatchEntry, ...] = (
         "industry", "Dealroom Signals", "https://dealroom.co/api/live-signals", "GLOBAL", "capital"
     ),
 )
+
+
+# Canonical hosts that watchlist pages are known to redirect to (checked 2026-11-26). fetch_page
+# follows a redirect only if the target host is on the watchlist or in this set.
+REDIRECT_HOSTS: frozenset[str] = frozenset(
+    {
+        "aistudio.google.com",  # ai.google.dev
+        "platform.minimax.cn",  # platform.minimaxi.com
+        "www.minimax.cn",  # www.minimaxi.com
+        "openbmb.cn",  # www.openbmb.cn
+        "newsroom.amd.com",  # www.amd.com
+        "www.hkexnews.hk",  # www1.hkexnews.hk
+    }
+)

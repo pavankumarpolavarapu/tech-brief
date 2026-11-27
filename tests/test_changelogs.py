@@ -121,10 +121,45 @@ async def test_changelog_failure_is_named_error_and_does_not_fail_get_model_rele
     assert result["items"] == []
     by_source = {e["source"]: e["error"] for e in result["errors"]}
     assert by_source["Mistral AI Changelog"].startswith("500")
-    assert "QwenCloud Changelog" not in by_source  # an empty page is not an error
+    assert "markup not recognised" in by_source["QwenCloud Changelog"]  # an empty page is a failure
 
 
 def test_registry_lists_both_changelogs():
     names = {c.name: c for c in sources.MODEL_CHANGELOGS}
     assert names["Mistral AI"].parser == "mistral"
     assert names["QwenCloud"].include_prefixes == ("qwen", "wan")
+
+
+async def test_qwen_items_sharing_one_page_url_are_not_collapsed(make_fetcher):
+    items, errors = await fetch_changelog_releases(make_fetcher(routes()), 336, now=NOW)
+    assert errors == []
+    qwen = [(i["title"], i["published_at"]) for i in items if i["source"] == "QwenCloud Changelog"]
+    assert qwen == [
+        ("qwen-audio-3.1-live", "2026-11-23"),
+        ("qwen4-max", "2026-11-20"),
+        ("qwen4-max", "2026-11-16"),
+    ]
+
+
+async def test_get_model_releases_does_not_collapse_qwen_either(monkeypatch, make_fetcher):
+    monkeypatch.setattr(sources, "FEEDS", ())
+    monkeypatch.setattr(sources, "MODEL_ORGS", ())
+    monkeypatch.setattr(sources, "SITEMAPS", ())
+    result = await get_model_releases(make_fetcher(routes()), now=NOW)
+    assert sum(i["source"] == "QwenCloud Changelog" for i in result["items"]) == 3
+
+
+@pytest.mark.parametrize("junk", [b"<html><body>redesigned</body></html>", b"<p>x</p>"])
+async def test_unrecognised_changelog_markup_is_a_named_error(make_fetcher, junk):
+    page = httpx.Response(200, content=junk)
+    items, errors = await fetch_changelog_releases(
+        make_fetcher(routes(mistral=page, qwen=page)), 336, now=NOW
+    )
+    assert items == []
+    assert {e["source"] for e in errors} == {"Mistral AI Changelog", "QwenCloud Changelog"}
+    assert all("markup not recognised" in e["error"] for e in errors)
+
+
+async def test_entries_that_exist_but_are_outside_the_window_are_not_an_error(make_fetcher):
+    items, errors = await fetch_changelog_releases(make_fetcher(routes()), 1, now=NOW)
+    assert items == [] and errors == []

@@ -64,3 +64,47 @@ async def test_max_chars_is_clamped_to_500_50000(make_fetcher, asked, expected):
     )
     result = await fetch_page(fetcher, url=url, max_chars=asked)
     assert len(result["content"]) == expected
+
+
+def html_page(text: str = PAGE) -> httpx.Response:
+    return httpx.Response(200, headers={"content-type": "text/html"}, content=text.encode())
+
+
+async def test_redirect_off_the_allowlist_is_refused_without_a_request(make_fetcher):
+    start = "https://www.anthropic.com/news"
+    redirect = httpx.Response(302, headers={"location": "http://169.254.169.254/latest/meta-data"})
+    fetcher = make_fetcher({start: redirect})
+    result = await fetch_page(fetcher, url=start)
+    assert "refused" in result["content_error"] and "169.254.169.254" in result["content_error"]
+    assert len(fetcher.requests) == 1
+    assert "content" not in result
+
+
+async def test_redirect_to_a_canonical_watchlist_host_is_followed_and_reported(make_fetcher):
+    start = "https://ai.google.dev/gemini-api/docs/changelog"
+    final = "https://aistudio.google.com/docs/changelog"
+    fetcher = make_fetcher(
+        {start: httpx.Response(301, headers={"location": final}), final: html_page()}
+    )
+    result = await fetch_page(fetcher, url=start)
+    assert result["content"].startswith("word")
+    assert result["url"] == start and result["final_url"] == final
+
+
+async def test_relative_redirect_is_resolved_against_the_current_url(make_fetcher):
+    start = "https://www.anthropic.com/news"
+    fetcher = make_fetcher(
+        {
+            start: httpx.Response(302, headers={"location": "/news/"}),
+            "https://www.anthropic.com/news/": html_page(),
+        }
+    )
+    result = await fetch_page(fetcher, url=start)
+    assert result["final_url"] == "https://www.anthropic.com/news/"
+
+
+async def test_redirect_loop_is_a_named_error(make_fetcher):
+    start = "https://www.anthropic.com/news"
+    fetcher = make_fetcher({start: httpx.Response(302, headers={"location": start})})
+    result = await fetch_page(fetcher, url=start)
+    assert "too many redirects" in result["content_error"]

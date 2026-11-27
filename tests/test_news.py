@@ -149,3 +149,38 @@ async def test_items_older_than_hours_dropped(registry, make_fetcher):
     )
     result = await get_tech_news(fetcher, category="cat-b", hours=24, now=NOW)
     assert [i["title"] for i in result["items"]] == ["fresh"]
+
+
+async def test_undated_items_are_not_cut_off_by_the_total_limit(monkeypatch, make_fetcher):
+    feeds = (
+        feed("D1", "cat-a", "sub-1"),
+        feed("D2", "cat-a", "sub-1"),
+        feed("U1", "cat-a", "sub-1"),
+    )
+    monkeypatch.setattr(sources, "FEEDS", feeds)
+    monkeypatch.setattr(sources, "TAXONOMY", {"cat-a": ("sub-1",)})
+
+    def dated(tag: str, hour: int) -> httpx.Response:
+        return rss(
+            *((f"{tag}-{d}", f"https://x.test/{tag}-{d}", pub(d, hour)) for d in range(18, 26))
+        )
+
+    fetcher = make_fetcher(
+        {
+            "https://d1.test/feed": dated("d1", 9),
+            "https://d2.test/feed": dated("d2", 10),
+            "https://u1.test/feed": rss(
+                ("undated-a", "https://x.test/ua", None), ("undated-b", "https://x.test/ub", None)
+            ),
+        }
+    )
+    result = await get_tech_news(fetcher, subcategory="sub-1", per_feed=8, limit=5, now=NOW)
+    titles = [i["title"] for i in result["items"]]
+    assert len([t for t in titles if t.startswith("d")]) == 5  # limit caps dated items
+    assert {"undated-a", "undated-b"} <= set(titles)  # undated are never silently dropped
+
+
+@pytest.mark.parametrize("hours", [10**8, 24 * 365 * 5 + 1])
+async def test_absurd_hours_is_a_value_error_not_an_overflow(registry, make_fetcher, hours):
+    with pytest.raises(ValueError, match="at most"):
+        await get_tech_news(make_fetcher({}), category="cat-a", hours=hours, now=NOW)

@@ -11,7 +11,15 @@ from urllib.parse import quote
 import lxml.html
 
 from tech_brief.http import Fetcher, FetchError
-from tech_brief.models import Item, Result, SourceError, make_item, make_result, within_hours
+from tech_brief.models import (
+    Item,
+    Result,
+    SourceError,
+    make_item,
+    make_result,
+    require_hours,
+    within_hours,
+)
 from tech_brief.sources import GITHUB_RELEASE_REPOS
 
 _REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -50,16 +58,19 @@ async def _releases_for(
     if release.get("draft") or release.get("prerelease"):
         return [], None
 
-    tag = release.get("tag_name") or ""
-    item = make_item(
-        title=f"{repo} {release.get('name') or tag}",
-        url=release.get("html_url") or "",
-        source=source,
-        published=release.get("published_at"),
-        official=True,
-        raw_summary=_plain_markdown(release.get("body") or ""),
-        extra={"repo": repo, "tag": tag},
-    )
+    try:
+        tag = str(release.get("tag_name") or "")
+        item = make_item(
+            title=f"{repo} {release.get('name') or tag}",
+            url=str(release.get("html_url") or ""),
+            source=source,
+            published=release.get("published_at"),
+            official=True,
+            raw_summary=_plain_markdown(str(release.get("body") or "")),
+            extra={"repo": repo, "tag": tag},
+        )
+    except Exception as exc:  # odd field types upstream must not fail the whole tool
+        return [], SourceError(source=source, error=f"{type(exc).__name__}: {exc}")
     if item["url"] and within_hours(item, hours, now):
         return [item], None
     return [], None
@@ -72,8 +83,7 @@ async def get_github_releases(
     hours: int = 240,
     now: datetime | None = None,
 ) -> Result:
-    if hours <= 0:
-        raise ValueError(f"hours must be a positive integer, got {hours}")
+    require_hours(hours)
     chosen = list(repos) if repos is not None else list(GITHUB_RELEASE_REPOS)
     for repo in chosen:
         if not _REPO.match(repo):

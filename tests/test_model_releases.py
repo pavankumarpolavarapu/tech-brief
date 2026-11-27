@@ -131,3 +131,58 @@ async def test_trending_models_are_not_included_here(monkeypatch, make_fetcher):
 async def test_hours_must_be_positive(make_fetcher):
     with pytest.raises(ValueError, match="positive"):
         await get_model_releases(make_fetcher({}), hours=0, now=NOW)
+
+
+async def test_html_page_instead_of_sitemap_is_a_named_error(monkeypatch, make_fetcher):
+    monkeypatch.setattr(sources, "SITEMAPS", (Sitemap("Vendor", SITEMAP_URL, ("/news/",)),))
+    page = httpx.Response(200, content=b"<html><body>Please enable JavaScript</body></html>")
+    result = await get_model_releases(make_fetcher({SITEMAP_URL: page}), now=NOW)
+    assert result["items"] == []
+    assert result["errors"][0]["source"] == "Vendor Sitemap"
+    assert "not a sitemap" in result["errors"][0]["error"]
+
+
+async def test_sitemap_with_no_urls_under_the_include_paths_is_a_named_error(
+    monkeypatch, make_fetcher
+):
+    monkeypatch.setattr(sources, "SITEMAPS", (Sitemap("Vendor", SITEMAP_URL, ("/news/",)),))
+    body = (
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        "<url><loc>https://vendor.test/careers/x</loc><lastmod>2026-11-25</lastmod></url></urlset>"
+    )
+    result = await get_model_releases(
+        make_fetcher({SITEMAP_URL: httpx.Response(200, content=body.encode())}), now=NOW
+    )
+    assert "no URLs under" in result["errors"][0]["error"]
+
+
+async def test_sitemap_entries_that_are_only_old_are_not_an_error(monkeypatch, make_fetcher):
+    monkeypatch.setattr(sources, "SITEMAPS", (Sitemap("Vendor", SITEMAP_URL, ("/news/",)),))
+    body = (
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        "<url><loc>https://vendor.test/news/old</loc><lastmod>2026-01-01</lastmod></url></urlset>"
+    )
+    result = await get_model_releases(
+        make_fetcher({SITEMAP_URL: httpx.Response(200, content=body.encode())}), now=NOW
+    )
+    assert result["items"] == [] and result["errors"] == []
+
+
+@pytest.mark.parametrize("hours", [10**8, 24 * 365 * 5 + 1])
+async def test_absurd_hours_is_a_value_error_not_an_overflow(make_fetcher, hours):
+    with pytest.raises(ValueError, match="at most"):
+        await get_model_releases(make_fetcher({}), hours=hours, now=NOW)
+
+
+async def test_non_string_json_fields_do_not_fail_the_tool(monkeypatch, make_fetcher):
+    monkeypatch.setattr(sources, "MODEL_ORGS", (("Odd", "odd"), ("Acme", "acme")))
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.params["author"] == "odd":
+            return httpx.Response(
+                200, json=[{"id": 7, "createdAt": 123}, {"id": ["x"], "createdAt": None}]
+            )
+        return models(("acme/m1", "2026-11-25T10:00:00.000Z"))
+
+    result = await get_model_releases(make_fetcher({HF: handler}), now=NOW)
+    assert "acme/m1" in [i["title"] for i in result["items"]]

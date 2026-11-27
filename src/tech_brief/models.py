@@ -12,6 +12,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 DatePrecision = Literal["time", "day", "unknown"]
 
 RAW_SUMMARY_MAX = 500
+MAX_HOURS = 24 * 365 * 5  # five years; larger windows overflow date math and mean nothing
 
 _TAG = re.compile(r"<[^>]+>")
 _SPACE = re.compile(r"\s+")
@@ -41,8 +42,19 @@ class Result(TypedDict):
     fetched_at: str
 
 
-def normalize_url(url: str) -> str:
-    """Canonical form for exact-URL dedup: lowercase host, no fragment, tracking or trailing /."""
+def require_hours(hours: int) -> None:
+    """Shared validation for every `hours` window argument."""
+    if hours <= 0:
+        raise ValueError(f"hours must be a positive integer, got {hours}")
+    if hours > MAX_HOURS:
+        raise ValueError(f"hours must be at most {MAX_HOURS} (five years), got {hours}")
+
+
+def normalize_url(url: str, *, keep_fragment: bool = False) -> str:
+    """Canonical form for exact-URL dedup: lowercase host, no tracking or trailing /.
+
+    The fragment is dropped unless `keep_fragment` is set.
+    """
     parts = urlsplit(url.strip())
     query = [
         (k, v)
@@ -50,7 +62,13 @@ def normalize_url(url: str) -> str:
         if not k.startswith("utm_") and k != "ref"
     ]
     return urlunsplit(
-        (parts.scheme.lower(), parts.netloc.lower(), parts.path.rstrip("/"), urlencode(query), "")
+        (
+            parts.scheme.lower(),
+            parts.netloc.lower(),
+            parts.path.rstrip("/"),
+            urlencode(query),
+            parts.fragment if keep_fragment else "",
+        )
     )
 
 
@@ -76,7 +94,7 @@ def _parse_aware(value: str) -> datetime | None:
 
 def parse_datetime(value: str | None) -> tuple[str | None, DatePrecision]:
     """Return (UTC ISO string, precision). Date-only inputs stay date-only: no invented time."""
-    if not value or not value.strip():
+    if not isinstance(value, str) or not value.strip():
         return None, "unknown"
     text = value.strip()
     if _DATE_ONLY.match(text):
@@ -142,12 +160,21 @@ def within_hours(item: Item, hours: int, now: datetime) -> bool:
     return stamp >= cutoff
 
 
+def _dedup_key(item: Item) -> str:
+    """Exact-URL key. URLs with an anchor (changelog sections) also key on the title, because
+    several distinct entries can live on one page."""
+    url = item["url"]
+    if "#" in url:
+        return f"{normalize_url(url, keep_fragment=True)}|{item['title']}"
+    return normalize_url(url)
+
+
 def make_result(items: list[Item], errors: list[SourceError]) -> Result:
     """Dedup by normalized URL (first wins), newest first, undated last."""
     seen: set[str] = set()
     unique: list[Item] = []
     for item in items:
-        key = normalize_url(item["url"])
+        key = _dedup_key(item)
         if key in seen:
             continue
         seen.add(key)

@@ -36,4 +36,8 @@ async def fetch_page(fetcher: Fetcher, *, url: str, max_chars: int = 8000) -> di
     if parts.hostname not in allowed:
         raise ValueError(f"url host is not on the watchlist (see list_watchlist): {parts.hostname}")
     max_chars = max(500, min(max_chars, 50000))
-    return {"url": url, **await fetch_readable(fetcher, url, max_chars)}
+    hosts = {h for h in allowed if h} | sources.REDIRECT_HOSTS
+    content = await fetch_readable(
+        fetcher, url, max_chars, allowed_hosts=hosts, include_final_url=True
+    )
+    return {"url": url, **content}
