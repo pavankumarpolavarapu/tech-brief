@@ -18,6 +18,7 @@ from tech_brief.models import (
 from tech_brief.sources import Feed
 
 MAX_FEEDS_PER_CALL = 15
+ALL_CATEGORIES = "all"  # explicit opt-in: every feed, no per-call cap
 
 
 class NewsResult(Result):
@@ -45,9 +46,13 @@ def _validate(
     subcategories = [s for subs in sources.TAXONOMY.values() for s in subs]
     if category is None and subcategory is None:
         raise ValueError(
-            "pass a category or subcategory. "
+            f"pass a category or subcategory, or category={ALL_CATEGORIES!r} for every feed. "
             f"categories: {categories}; subcategories: {subcategories}"
         )
+    if category == ALL_CATEGORIES:
+        if subcategory is not None:
+            raise ValueError(f"category={ALL_CATEGORIES!r} cannot be combined with a subcategory")
+        return
     if category is not None and category not in sources.TAXONOMY:
         raise ValueError(f"unknown category {category!r}; valid: {categories}")
     if subcategory is not None and subcategory not in subcategories:
@@ -117,7 +122,12 @@ async def get_tech_news(
 ) -> NewsResult:
     _validate(category, subcategory, hours, limit, per_feed)
     moment = now or datetime.now(timezone.utc)
-    selected, skipped = _select(sources.feeds_for(category, subcategory))
+    selected: list[Feed]
+    skipped: list[str]
+    if category == ALL_CATEGORIES:
+        selected, skipped = sources.feeds_for(None, None), []
+    else:
+        selected, skipped = _select(sources.feeds_for(category, subcategory))
 
     outcomes = await asyncio.gather(*(_gather_one(fetcher, feed) for feed in selected))
 

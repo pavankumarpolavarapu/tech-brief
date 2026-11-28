@@ -212,7 +212,9 @@ async def get_tech_news(
     """Recent posts from vetted STEM/tech feeds in one category or subcategory.
 
     A category or subcategory is required (see `list_categories`); only those feeds are
-    fetched. Returns `items` (newest first), `errors` naming any feed that failed, and
+    fetched. Pass `category="all"` when the user wants every category: it fetches all feeds
+    with no per-call feed cap (slower; raise `limit` to see more of the merged result).
+    Returns `items` (newest first), `errors` naming any feed that failed, and
     `truncated` with `skipped_subcategories` when a category was too large for one call.
     `hours` drops older items (undated items are kept, marked `date_precision: unknown`).
     """

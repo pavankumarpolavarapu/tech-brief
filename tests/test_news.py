@@ -184,3 +184,21 @@ async def test_undated_items_are_not_cut_off_by_the_total_limit(monkeypatch, mak
 async def test_absurd_hours_is_a_value_error_not_an_overflow(registry, make_fetcher, hours):
     with pytest.raises(ValueError, match="at most"):
         await get_tech_news(make_fetcher({}), category="cat-a", hours=hours, now=NOW)
+
+
+async def test_category_all_fetches_every_feed_without_cap(monkeypatch, make_fetcher):
+    big = tuple(feed(f"X{i}", "cat-a", "sub-x") for i in range(10)) + tuple(
+        feed(f"Y{i}", "cat-b", "sub-y") for i in range(8)
+    )
+    monkeypatch.setattr(sources, "FEEDS", big)
+    monkeypatch.setattr(sources, "TAXONOMY", {"cat-a": ("sub-x",), "cat-b": ("sub-y",)})
+    routes = {f.url: rss((f.name, f"https://x.test/{f.name}", pub(25))) for f in big}
+    fetcher = make_fetcher(routes)
+    result = await get_tech_news(fetcher, category="all", now=NOW, limit=100)
+    assert result["truncated"] is False and result["skipped_subcategories"] == []
+    assert len(fetcher.requests) == 18 > MAX_FEEDS_PER_CALL
+
+
+async def test_category_all_rejects_subcategory(registry, make_fetcher):
+    with pytest.raises(ValueError, match="cannot be combined"):
+        await get_tech_news(make_fetcher({}), category="all", subcategory="sub-x", now=NOW)

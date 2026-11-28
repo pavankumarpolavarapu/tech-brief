@@ -34,7 +34,7 @@ Every gathering tool returns `{items, errors, fetched_at}`. Items share one shap
 Categories: `tech-news`, `software`, `cloud-infra`, `ai-ml`, `security`,
 `company-engineering`, `science` (see `list_categories` for subcategories). Large categories
 are cut at 15 feeds per call, whole subcategories at a time, and reported as
-`truncated` with `skipped_subcategories`.
+`truncated` with `skipped_subcategories`. Pass `category="all"` to fetch every feed with no cap.
 
 ## Adding a feed
 A feed goes in `src/tech_brief/sources.py` and must pass three checks: its editorial scope is
