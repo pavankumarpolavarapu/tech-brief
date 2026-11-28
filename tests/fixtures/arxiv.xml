@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>arXiv Query Results</title>
+  <entry>
+    <id>http://arxiv.org/abs/2611.00001v1</id>
+    <updated>2026-11-25T18:59:26Z</updated>
+    <published>2026-11-25T18:59:26Z</published>
+    <title>Invariance of log
+  plurigenera in families</title>
+    <summary>  We prove a deformation result.  </summary>
+    <link href="http://arxiv.org/abs/2611.00001v1" rel="alternate" type="text/html"/>
+    <link title="pdf" href="http://arxiv.org/pdf/2611.00001v1" rel="related" type="application/pdf"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2611.00002v1</id>
+    <updated>2026-11-25T18:57:58Z</updated>
+    <published>2026-11-25T18:57:58Z</published>
+    <title>Sums of Kloosterman fractions</title>
+    <summary>Bounds for sums.</summary>
+    <link href="http://arxiv.org/abs/2611.00002v1" rel="alternate" type="text/html"/>
+  </entry>
+</feed>

@@ -5,22 +5,54 @@
 """
 
 import asyncio
+import functools
 import html
 import re
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Literal, ParamSpec, TypeVar
 
 import httpx
-import lxml.html
-import trafilatura
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+
+from tech_brief.gather.github import get_github_releases as _get_github_releases
+from tech_brief.gather.github import get_trending_repos as _get_trending_repos
+from tech_brief.gather.models_hf import get_model_releases as _get_model_releases
+from tech_brief.gather.models_hf import get_trending_models as _get_trending_models
+from tech_brief.gather.news import get_tech_news as _get_tech_news
+from tech_brief.gather.news import list_categories as _list_categories
+from tech_brief.gather.papers import get_papers as _get_papers
+from tech_brief.gather.watchlist import fetch_page as _fetch_page
+from tech_brief.gather.watchlist import list_watchlist as _list_watchlist
+from tech_brief.http import default_fetcher
+from tech_brief.readable import fetch_readable
 
 HN_API = "https://hacker-news.firebaseio.com/v0"
 ALGOLIA_API = "https://hn.algolia.com/api/v1"
-USER_AGENT = "Mozilla/5.0 (compatible; tech-brief/0.1)"
 HN_ITEM = "https://news.ycombinator.com/item?id="
 
 mcp = MCPServer("tech-brief")
+
+_P = ParamSpec("_P")
+_R = TypeVar("_R")
+
+
+def _user_errors(fn: Callable[_P, Awaitable[_R]]) -> Callable[_P, Awaitable[_R]]:
+    """Report bad arguments as deliberate tool errors.
+
+    The framework hides the text of a plain ValueError ("unexpected exception"), so a client
+    would never see the valid category names our validation builds. ToolError passes through.
+    """
+
+    @functools.wraps(fn)
+    async def wrapper(*args: _P.args, **kwargs: _P.kwargs) -> _R:
+        try:
+            return await fn(*args, **kwargs)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
+
+    return wrapper
 
 
 def _text(raw: str | None) -> str:
@@ -55,6 +87,7 @@ async def _item(client: httpx.AsyncClient, id: int | str) -> dict[str, Any] | No
 
 
 @mcp.tool()
+@_user_errors
 async def get_headlines(limit: int = 20) -> list[dict[str, Any]]:
     """Get the current Hacker News front page, in rank order. `limit` is capped at 50."""
     limit = max(1, min(limit, 50))
@@ -77,53 +110,8 @@ async def get_headlines(limit: int = 20) -> list[dict[str, Any]]:
     ]
 
 
-def _xpath(node: Any, query: str) -> list[Any]:
-    """lxml's xpath() has a very broad return type; these queries always return elements."""
-    result: list[Any] = node.xpath(query)
-    return result
-
-
-def _extract_text(page: str) -> str | None:
-    """Readable text from HTML: trafilatura first, plain <article>/<main> text as fallback."""
-    text: str | None = trafilatura.extract(page, include_comments=False, include_tables=True)
-    if text:
-        return text
-    try:
-        doc = lxml.html.fromstring(page)
-    except Exception:
-        return None
-    for bad in _xpath(doc, "//script|//style|//nav|//header|//footer|//aside|//form|//noscript"):
-        bad.drop_tree()
-    root = next((r[0] for q in ("//article", "//main", "//body") if (r := _xpath(doc, q))), None)
-    if root is None:
-        return None
-    blocks = _xpath(root, ".//p|.//h1|.//h2|.//h3|.//h4|.//li|.//pre|.//blockquote")
-    parts = (re.sub(r"\s+", " ", el.text_content()).strip() for el in blocks)
-    return "\n\n".join(p for p in parts if p) or None
-
-
-async def _fetch_content(client: httpx.AsyncClient, url: str, max_chars: int) -> dict[str, Any]:
-    """Download an external page and extract its readable text. Never raises."""
-    if not url.startswith(("http://", "https://")):
-        return {"content_error": "unsupported URL scheme"}
-    try:
-        resp = await client.get(
-            url, follow_redirects=True, headers={"User-Agent": USER_AGENT}, timeout=20
-        )
-        resp.raise_for_status()
-        ctype = resp.headers.get("content-type", "")
-        if "html" not in ctype and "xml" not in ctype:
-            return {"content_error": f"not an HTML page ({ctype or 'unknown type'})"}
-        text = await asyncio.to_thread(_extract_text, resp.text)
-    except Exception as e:  # network errors, 403s, parse errors: report, don't fail the tool
-        return {"content_error": f"{type(e).__name__}: {e}"}
-    if not text:
-        return {"content_error": "could not extract readable text (page may need JavaScript)"}
-    truncated = len(text) > max_chars
-    return {"content": text[:max_chars], "content_truncated": truncated}
-
-
 @mcp.tool()
+@_user_errors
 async def get_article(
     id: str,
     max_comments: int = 10,
@@ -148,7 +136,7 @@ async def get_article(
         comments_task = asyncio.gather(*(_item(client, k) for k in kids[: max_comments * 2]))
         if include_content and it.get("url"):
             content, comments = await asyncio.gather(
-                _fetch_content(client, it["url"], max_content_chars), comments_task
+                fetch_readable(default_fetcher(), it["url"], max_content_chars), comments_task
             )
         else:
             content, comments = {}, await comments_task
@@ -172,6 +160,7 @@ async def get_article(
 
 
 @mcp.tool()
+@_user_errors
 async def search_stories(
     query: str, limit: int = 20, sort_by_date: bool = False
 ) -> list[dict[str, Any]]:
@@ -200,6 +189,118 @@ async def search_stories(
         )
         for h in resp.json()["hits"]
     ]
+
+
+@mcp.tool()
+def list_categories() -> dict[str, dict[str, int]]:
+    """List feed categories and subcategories with feed counts (no network calls).
+
+    Call this first, then pass a `category` or `subcategory` to the news tools so only the
+    relevant feeds are fetched.
+    """
+    return _list_categories()
+
+
+@mcp.tool()
+@_user_errors
+async def get_tech_news(
+    category: str | None = None,
+    subcategory: str | None = None,
+    hours: int = 240,
+    limit: int = 40,
+) -> dict[str, Any]:
+    """Recent posts from vetted STEM/tech feeds in one category or subcategory.
+
+    A category or subcategory is required (see `list_categories`); only those feeds are
+    fetched. Pass `category="all"` when the user wants every category: it fetches all feeds
+    with no per-call feed cap (slower; raise `limit` to see more of the merged result).
+    Returns `items` (newest first), `errors` naming any feed that failed, and
+    `truncated` with `skipped_subcategories` when a category was too large for one call.
+    `hours` drops older items (undated items are kept, marked `date_precision: unknown`).
+    """
+    return dict(
+        await _get_tech_news(
+            default_fetcher(),
+            category=category,
+            subcategory=subcategory,
+            hours=hours,
+            limit=limit,
+        )
+    )
+
+
+@mcp.tool()
+@_user_errors
+async def get_github_releases(repos: list[str] | None = None, hours: int = 240) -> dict[str, Any]:
+    """Latest stable release of each GitHub repo (first-party signal, `official: true`).
+
+    Defaults to the AI tooling repos the briefing follows (Codex, Claude Code, Gemini CLI,
+    Transformers); pass `repos` as `owner/repo` strings for others. Drafts and prereleases
+    are excluded. Set `GITHUB_TOKEN` in the server environment to avoid API rate limits.
+    """
+    return dict(await _get_github_releases(default_fetcher(), repos=repos, hours=hours))
+
+
+@mcp.tool()
+@_user_errors
+async def get_trending_repos(
+    since: Literal["daily", "weekly", "monthly"] = "daily", language: str | None = None
+) -> dict[str, Any]:
+    """GitHub trending repositories. A popularity signal, not a release or an endorsement."""
+    return dict(await _get_trending_repos(default_fetcher(), since=since, language=language))
+
+
+@mcp.tool()
+@_user_errors
+async def get_papers(
+    groups: list[str] | None = None, query: str | None = None, limit: int = 10
+) -> dict[str, Any]:
+    """Newest arXiv papers. `groups` picks from ai (default), math, physics, stats.
+
+    `limit` applies per group. `query` is a raw arXiv search_query (for example
+    `cat:cs.CR`) and overrides `groups`.
+    """
+    return dict(await _get_papers(default_fetcher(), groups=groups, query=query, limit=limit))
+
+
+@mcp.tool()
+@_user_errors
+async def get_model_releases(hours: int = 336) -> dict[str, Any]:
+    """First-party model releases: lab feeds, new Hugging Face org model cards, vendor pages.
+
+    Every item is `official: true`. `release_kind`/`model_id` appear only where the source
+    states them. Popularity lists (trending) are a separate tool and never mixed in.
+    """
+    return dict(await _get_model_releases(default_fetcher(), hours=hours))
+
+
+@mcp.tool()
+@_user_errors
+async def get_trending_models(limit: int = 10) -> dict[str, Any]:
+    """Hugging Face trending models. A popularity signal, not an official release."""
+    return dict(await _get_trending_models(default_fetcher(), limit=limit))
+
+
+@mcp.tool()
+def list_watchlist(kind: str | None = None) -> list[dict[str, str]]:
+    """Official pages with no stable feed (model release pages, product changelogs, newsrooms).
+
+    `kind` is model_pages, product_pages or industry. Read one with `fetch_page`.
+    """
+    try:
+        return _list_watchlist(kind)
+    except ValueError as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool()
+@_user_errors
+async def fetch_page(url: str, max_chars: int = 8000) -> dict[str, Any]:
+    """Readable text of a page from `list_watchlist`. Other hosts are refused.
+
+    `content_error` explains failures (blocked, not HTML, needs JavaScript).
+    """
+    return await _fetch_page(default_fetcher(), url=url, max_chars=max_chars)
 
 
 def main() -> None:
